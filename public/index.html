@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GBC Analytics Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f0f2f5;
+      color: #1a1a2e;
+      min-height: 100vh;
+    }
+    header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: #fff;
+      padding: 24px 32px;
+    }
+    header h1 { font-size: 1.8rem; font-weight: 700; }
+    header p  { opacity: 0.85; margin-top: 4px; font-size: 0.95rem; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+      padding: 24px 32px 0;
+    }
+    .kpi {
+      background: #fff;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.07);
+    }
+    .kpi .label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: .05em; color: #888; }
+    .kpi .value { font-size: 1.9rem; font-weight: 700; margin-top: 6px; color: #667eea; }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+      padding: 24px 32px 32px;
+    }
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 20px 24px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.07);
+    }
+    .card h2 { font-size: 1rem; font-weight: 600; margin-bottom: 16px; color: #444; }
+    canvas { max-height: 280px; }
+
+    .error { color: #e74c3c; padding: 32px; font-size: 1rem; }
+    .loading { padding: 32px; color: #888; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>GBC Analytics Dashboard</h1>
+    <p>Аналитика заказов в реальном времени</p>
+  </header>
+
+  <div class="kpi-grid" id="kpis">
+    <div class="loading">Загрузка данных…</div>
+  </div>
+
+  <div class="charts-grid" id="charts" style="display:none"></div>
+
+  <script>
+    const SUPABASE_URL = "https://kxohizknjmmjitynopwz.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_ID_77RXJju4qzcTo8tyQEA_SFzN_IL5";
+
+    async function fetchOrders() {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/orders?select=*&limit=1000`, {
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`,
+        },
+      });
+      if (!res.ok) throw new Error(`Supabase ${res.status}: ${await res.text()}`);
+      return res.json();
+    }
+
+    function group(arr, key) {
+      return arr.reduce((acc, row) => {
+        const k = row[key] || "—";
+        acc[k] = (acc[k] || 0) + 1;
+        return acc;
+      }, {});
+    }
+
+    function sumByKey(arr, key, valueKey) {
+      return arr.reduce((acc, row) => {
+        const k = row[key] || "—";
+        acc[k] = (acc[k] || 0) + (row[valueKey] || 0);
+        return acc;
+      }, {});
+    }
+
+    const PALETTE = [
+      "#667eea","#764ba2","#f093fb","#f5576c",
+      "#4facfe","#00f2fe","#43e97b","#38f9d7",
+      "#fa709a","#fee140",
+    ];
+
+    function makeChart(canvasId, type, labels, data, label) {
+      new Chart(document.getElementById(canvasId), {
+        type,
+        data: {
+          labels,
+          datasets: [{
+            label,
+            data,
+            backgroundColor: PALETTE.slice(0, labels.length),
+            borderColor: type === "bar" ? "#667eea" : undefined,
+            borderWidth: type === "bar" ? 2 : 0,
+          }],
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { position: type === "bar" ? "top" : "right" } },
+          scales: type === "bar" ? { y: { beginAtZero: true } } : {},
+        },
+      });
+    }
+
+    async function render() {
+      try {
+        const orders = await fetchOrders();
+
+        // KPIs
+        const totalOrders = orders.length;
+        const totalRevenue = orders.reduce((s, o) => s + (o.total_amount || 0), 0);
+        const avgOrder = totalOrders ? totalRevenue / totalOrders : 0;
+        const bigOrders = orders.filter(o => (o.total_amount || 0) > 50000).length;
+
+        document.getElementById("kpis").innerHTML = `
+          <div class="kpi"><div class="label">Всего заказов</div><div class="value">${totalOrders}</div></div>
+          <div class="kpi"><div class="label">Выручка</div><div class="value">${(totalRevenue/1000).toFixed(0)}K ₸</div></div>
+          <div class="kpi"><div class="label">Средний чек</div><div class="value">${avgOrder.toFixed(0)} ₸</div></div>
+          <div class="kpi"><div class="label">&gt;50K ₸</div><div class="value">${bigOrders}</div></div>
+        `;
+
+        // Charts
+        const chartsEl = document.getElementById("charts");
+        chartsEl.style.display = "";
+        chartsEl.innerHTML = `
+          <div class="card"><h2>Заказы по городам</h2><canvas id="cityChart"></canvas></div>
+          <div class="card"><h2>Источники трафика (UTM)</h2><canvas id="utmChart"></canvas></div>
+          <div class="card"><h2>Выручка по городам (₸)</h2><canvas id="revenueChart"></canvas></div>
+          <div class="card"><h2>Выручка по UTM-источнику (₸)</h2><canvas id="utmRevenueChart"></canvas></div>
+        `;
+
+        const cityCount = group(orders, "city");
+        makeChart("cityChart", "bar", Object.keys(cityCount), Object.values(cityCount), "Заказы");
+
+        const utmCount = group(orders, "utm_source");
+        makeChart("utmChart", "doughnut", Object.keys(utmCount), Object.values(utmCount), "UTM");
+
+        const cityRev = sumByKey(orders, "city", "total_amount");
+        makeChart("revenueChart", "bar", Object.keys(cityRev), Object.values(cityRev), "Выручка ₸");
+
+        const utmRev = sumByKey(orders, "utm_source", "total_amount");
+        makeChart("utmRevenueChart", "doughnut", Object.keys(utmRev), Object.values(utmRev), "Выручка ₸");
+
+      } catch (err) {
+        document.getElementById("kpis").innerHTML =
+          `<div class="error">Ошибка загрузки: ${err.message}</div>`;
+        console.error(err);
+      }
+    }
+
+    render();
+  </script>
+</body>
+</html>

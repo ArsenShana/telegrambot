@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GBC Analytics</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --green:       #22c55e;
+      --green-dark:  #16a34a;
+      --green-light: #bbf7d0;
+      --green-glow:  rgba(34,197,94,.35);
+      --bg:          #0d1117;
+      --surface:     #161b22;
+      --border:      #21262d;
+      --text:        #e6edf3;
+      --muted:       #7d8590;
+      --radius:      14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Animated background ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 60% 40% at 20% 10%, rgba(34,197,94,.12) 0%, transparent 60%),
+        radial-gradient(ellipse 40% 50% at 80% 90%, rgba(22,163,74,.08) 0%, transparent 60%);
+      pointer-events: none;
+      z-index: 0;
+      animation: bgPulse 6s ease-in-out infinite alternate;
+    }
+    @keyframes bgPulse {
+      from { opacity: .7; }
+      to   { opacity: 1; }
+    }
+
+    /* ── Header ── */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(13,17,23,.85);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      animation: slideDown .5s ease;
+    }
+    @keyframes slideDown {
+      from { transform: translateY(-100%); opacity: 0; }
+      to   { transform: translateY(0);     opacity: 1; }
+    }
+    .logo {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--green), var(--green-dark));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+      box-shadow: 0 0 16px var(--green-glow);
+    }
+    header h1 { font-size: 1.1rem; font-weight: 700; color: var(--text); }
+    header p  { font-size: .72rem; color: var(--green); margin-top: 1px; }
+
+    .refresh-btn {
+      margin-left: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--green);
+      padding: 6px 12px;
+      font-size: .78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all .2s;
+    }
+    .refresh-btn:hover { background: var(--green); color: #000; }
+    .refresh-btn.spinning { animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Main layout ── */
+    main {
+      position: relative;
+      z-index: 1;
+      padding: 20px 16px 32px;
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    /* ── KPI grid ── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      position: relative;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(20px);
+      animation: fadeUp .5s ease forwards;
+    }
+    .kpi:nth-child(1) { animation-delay: .1s; }
+    .kpi:nth-child(2) { animation-delay: .2s; }
+    .kpi:nth-child(3) { animation-delay: .3s; }
+    .kpi:nth-child(4) { animation-delay: .4s; }
+    .kpi::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, var(--green-glow) 0%, transparent 70%);
+      opacity: 0;
+      transition: opacity .3s;
+    }
+    .kpi:hover::after { opacity: 1; }
+    .kpi .icon { font-size: 1.3rem; margin-bottom: 8px; }
+    .kpi .label { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    .kpi .value {
+      font-size: 1.6rem; font-weight: 800;
+      background: linear-gradient(135deg, var(--green), #86efac);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-top: 4px;
+      line-height: 1;
+    }
+    .kpi .sub { font-size: .7rem; color: var(--muted); margin-top: 4px; }
+
+    @keyframes fadeUp {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── Section title ── */
+    .section-title {
+      font-size: .8rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      margin-bottom: 10px;
+    }
+
+    /* ── Charts ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 12px;
+      opacity: 0;
+      transform: translateY(20px);
+      animation: fadeUp .5s ease forwards;
+    }
+    .card:nth-child(1) { animation-delay: .5s; }
+    .card:nth-child(2) { animation-delay: .6s; }
+    .card:nth-child(3) { animation-delay: .7s; }
+    .card:nth-child(4) { animation-delay: .8s; }
+    .card h2 {
+      font-size: .88rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    canvas { max-height: 220px; }
+
+    /* ── Top orders list ── */
+    .order-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      opacity: 0;
+      animation: fadeUp .4s ease forwards;
+    }
+    .order-item:last-child { border-bottom: none; }
+    .order-name { font-size: .85rem; font-weight: 500; }
+    .order-city { font-size: .72rem; color: var(--muted); }
+    .order-amount {
+      font-weight: 700;
+      font-size: .88rem;
+      color: var(--green);
+    }
+
+    /* ── Loading skeleton ── */
+    .skeleton {
+      background: linear-gradient(90deg, var(--surface) 25%, #1f2937 50%, var(--surface) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s infinite;
+      border-radius: 8px;
+      height: 80px;
+      margin-bottom: 12px;
+    }
+    @keyframes shimmer {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* ── Error ── */
+    .error-box {
+      background: rgba(239,68,68,.1);
+      border: 1px solid rgba(239,68,68,.3);
+      border-radius: var(--radius);
+      padding: 16px;
+      color: #f87171;
+      font-size: .85rem;
+      text-align: center;
+    }
+
+    /* ── Badge ── */
+    .badge {
+      display: inline-block;
+      background: rgba(34,197,94,.15);
+      color: var(--green);
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-size: .7rem;
+      font-weight: 600;
+    }
+
+    /* ── Pulse dot ── */
+    .live-dot {
+      width: 8px; height: 8px;
+      background: var(--green);
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 6px;
+      animation: pulse 2s infinite;
+      box-shadow: 0 0 0 0 var(--green-glow);
+    }
+    @keyframes pulse {
+      0%   { box-shadow: 0 0 0 0 var(--green-glow); }
+      70%  { box-shadow: 0 0 0 8px rgba(34,197,94,0); }
+      100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">📊</div>
+    <div>
+      <h1>GBC Analytics</h1>
+      <p><span class="live-dot"></span>Live Dashboard</p>
+    </div>
+    <button class="refresh-btn" id="refreshBtn" onclick="loadData()">↻</button>
+  </header>
+
+  <main>
+    <div id="kpis" class="kpi-grid">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+
+    <div class="section-title">Аналитика</div>
+    <div id="charts"></div>
+  </main>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      tg.setHeaderColor('#0d1117');
+      tg.setBackgroundColor('#0d1117');
+    }
+
+    const SUPABASE_URL = "https://kxohizknjmmjitynopwz.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_ID_77RXJju4qzcTo8tyQEA_SFzN_IL5";
+
+    const GREEN_PALETTE = [
+      '#22c55e','#16a34a','#4ade80','#86efac',
+      '#14532d','#15803d','#bbf7d0','#166534',
+      '#dcfce7','#052e16',
+    ];
+
+    async function fetchOrders() {
+      const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/orders?select=*&limit=1000`,
+        { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } }
+      );
+      if (!res.ok) throw new Error(`Supabase ${res.status}: ${await res.text()}`);
+      return res.json();
+    }
+
+    function group(arr, key) {
+      return arr.reduce((acc, r) => {
+        const k = r[key] || '—';
+        acc[k] = (acc[k] || 0) + 1;
+        return acc;
+      }, {});
+    }
+
+    function sumByKey(arr, key, valKey) {
+      return arr.reduce((acc, r) => {
+        const k = r[key] || '—';
+        acc[k] = (acc[k] || 0) + (r[valKey] || 0);
+        return acc;
+      }, {});
+    }
+
+    function fmt(n) {
+      if (n >= 1_000_000) return (n/1_000_000).toFixed(1) + 'M';
+      if (n >= 1_000)     return (n/1_000).toFixed(0) + 'K';
+      return n.toString();
+    }
+
+    const chartInstances = {};
+
+    function makeChart(id, type, labels, data, label) {
+      if (chartInstances[id]) chartInstances[id].destroy();
+      const ctx = document.getElementById(id);
+      if (!ctx) return;
+      chartInstances[id] = new Chart(ctx, {
+        type,
+        data: {
+          labels,
+          datasets: [{
+            label,
+            data,
+            backgroundColor: type === 'bar'
+              ? 'rgba(34,197,94,.7)'
+              : GREEN_PALETTE.slice(0, labels.length),
+            borderColor: type === 'bar' ? '#22c55e' : undefined,
+            borderWidth: type === 'bar' ? 1 : 0,
+            borderRadius: type === 'bar' ? 6 : 0,
+            hoverBackgroundColor: type === 'bar' ? '#22c55e' : undefined,
+          }],
+        },
+        options: {
+          responsive: true,
+          animation: { duration: 900, easing: 'easeOutQuart' },
+          plugins: {
+            legend: {
+              display: type !== 'bar',
+              position: 'bottom',
+              labels: { color: '#7d8590', font: { size: 11 }, padding: 14, boxWidth: 12 },
+            },
+            tooltip: {
+              backgroundColor: '#161b22',
+              titleColor: '#e6edf3',
+              bodyColor: '#7d8590',
+              borderColor: '#21262d',
+              borderWidth: 1,
+            },
+          },
+          scales: type === 'bar' ? {
+            x: { grid: { color: '#21262d' }, ticks: { color: '#7d8590', font: { size: 11 } } },
+            y: { grid: { color: '#21262d' }, ticks: { color: '#7d8590', font: { size: 11 } }, beginAtZero: true },
+          } : {},
+        },
+      });
+    }
+
+    async function loadData() {
+      const btn = document.getElementById('refreshBtn');
+      btn.classList.add('spinning');
+
+      try {
+        const orders = await fetchOrders();
+
+        // KPIs
+        const total     = orders.length;
+        const revenue   = orders.reduce((s, o) => s + (o.total_amount || 0), 0);
+        const avg       = total ? revenue / total : 0;
+        const bigOrders = orders.filter(o => (o.total_amount || 0) > 50000).length;
+
+        document.getElementById('kpis').innerHTML = `
+          <div class="kpi">
+            <div class="icon">📦</div>
+            <div class="label">Заказов</div>
+            <div class="value">${total}</div>
+            <div class="sub">всего</div>
+          </div>
+          <div class="kpi">
+            <div class="icon">💰</div>
+            <div class="label">Выручка</div>
+            <div class="value">${fmt(revenue)} ₸</div>
+            <div class="sub">суммарно</div>
+          </div>
+          <div class="kpi">
+            <div class="icon">🧾</div>
+            <div class="label">Средний чек</div>
+            <div class="value">${fmt(Math.round(avg))} ₸</div>
+            <div class="sub">на заказ</div>
+          </div>
+          <div class="kpi">
+            <div class="icon">🔥</div>
+            <div class="label">&gt;50K ₸</div>
+            <div class="value">${bigOrders}</div>
+            <div class="sub">крупных</div>
+          </div>
+        `;
+
+        // Charts
+        const cityCount = group(orders, 'city');
+        const utmCount  = group(orders, 'utm_source');
+        const cityRev   = sumByKey(orders, 'city', 'total_amount');
+
+        // Top 5 orders by amount
+        const top5 = [...orders]
+          .sort((a, b) => b.total_amount - a.total_amount)
+          .slice(0, 5);
+
+        document.getElementById('charts').innerHTML = `
+          <div class="card">
+            <h2>🏙️ Заказы по городам</h2>
+            <canvas id="cityChart"></canvas>
+          </div>
+          <div class="card">
+            <h2>📡 Источники трафика (UTM)</h2>
+            <canvas id="utmChart"></canvas>
+          </div>
+          <div class="card">
+            <h2>💵 Выручка по городам</h2>
+            <canvas id="revenueChart"></canvas>
+          </div>
+          <div class="card">
+            <h2>🏆 Топ-5 заказов</h2>
+            ${top5.map((o, i) => `
+              <div class="order-item" style="animation-delay:${i*0.08}s">
+                <div>
+                  <div class="order-name">${o.first_name} ${o.last_name}</div>
+                  <div class="order-city">${o.city || '—'} · ${o.utm_source || '—'}</div>
+                </div>
+                <div class="order-amount">${o.total_amount?.toLocaleString('ru')} ₸</div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+
+        makeChart('cityChart',   'bar',       Object.keys(cityCount), Object.values(cityCount), 'Заказы');
+        makeChart('utmChart',    'doughnut',  Object.keys(utmCount),  Object.values(utmCount),  'UTM');
+        makeChart('revenueChart','bar',       Object.keys(cityRev),   Object.values(cityRev),   'Выручка ₸');
+
+      } catch (err) {
+        document.getElementById('kpis').innerHTML =
+          `<div class="error-box" style="grid-column:1/-1">❌ ${err.message}</div>`;
+        document.getElementById('charts').innerHTML = '';
+      } finally {
+        btn.classList.remove('spinning');
+      }
+    }
+
+    loadData();
+  </script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+services:
+  webapp:
+    build: ./webapp
+    restart: unless-stopped
+    ports:
+      - "3001:80"
+
+  bot:
+    build: ./bot
+    restart: unless-stopped
+    environment:
+      BOT_TOKEN:         ${BOT_TOKEN}
+      WEBAPP_URL:        ${WEBAPP_URL}
+      RETAILCRM_URL:     ${RETAILCRM_URL}
+      RETAILCRM_API_KEY: ${RETAILCRM_API_KEY}
+      SUPABASE_URL:      ${SUPABASE_URL}
+      SUPABASE_KEY:      ${SUPABASE_KEY}
+      ALERT_THRESHOLD:   ${ALERT_THRESHOLD:-50000}
+      POLL_INTERVAL:     ${POLL_INTERVAL:-30}
+    volumes:
+      - bot_data:/app/data
+    depends_on:
+      - webapp
+
+volumes:
+  bot_data:
